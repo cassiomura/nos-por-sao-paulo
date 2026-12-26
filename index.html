@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="Nós por São Paulo">
+<meta property="og:description" content="Um jogo de pixel art. Toque para jogar.">
+<title>Nós por São Paulo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1830; color: #f7efdc; font: 16px/1.5 ui-monospace, Consolas, monospace; touch-action: manipulation; }
+  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; box-sizing: border-box; text-align: center; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.2; color: #ff8fa3; }
+  p { margin: 0; max-width: 34ch; }
+  #trilho { width: min(260px, 70vw); height: 14px; border: 3px solid #f7efdc; }
+  #barra { height: 100%; width: 0; background: #ff8fa3; }
+  button { font: inherit; padding: 12px 20px; border: 3px solid #f7efdc; background: #ff8fa3; color: #1b1830; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nós por São Paulo</h1>
+  <div id="trilho"><div id="barra"></div></div>
+  <p id="aviso" role="status">Carregando...</p>
+  <button id="denovo" hidden>Tentar de novo</button>
+</main>
+<noscript><p>Ligue o JavaScript para jogar.</p></noscript>
+<script>
+(async () => {
+  const el = id => document.getElementById(id), GUARDA = 'nos-chave', ARQUIVO = 'jogo-19749978b3.bin', TAMANHO = 22861911;
+  const parar = (t, botao) => { el('aviso').textContent = t; el('trilho').hidden = true; el('denovo').hidden = !botao; };
+  el('denovo').onclick = () => location.reload();
+  addEventListener('hashchange', () => location.reload());
+  const lida = decodeURIComponent(location.hash.slice(1)).trim();
+  let guardada = ''; try { guardada = localStorage.getItem(GUARDA) || ''; } catch { /* sem armazenamento */ }
+  const chaves = [...new Set([lida, guardada].filter(Boolean))];
+  if (!chaves.length) return parar('Falta um pedaço do link. Abra pelo link completo.');
+  if (!window.crypto?.subtle) return parar('Este navegador não consegue abrir o jogo. Tente no Chrome ou no Safari.');
+  let dados;
+  try {
+    const r = await fetch(ARQUIVO); if (!r.ok) throw 0;
+    if (r.body?.getReader) {
+      const leitor = r.body.getReader(), partes = []; let n = 0;
+      for (;;) { const { done, value } = await leitor.read(); if (done) break; partes.push(value); n += value.length; el('barra').style.width = Math.min(100, n / TAMANHO * 100) + '%'; }
+      dados = new Uint8Array(await new Blob(partes).arrayBuffer());
+    } else dados = new Uint8Array(await r.arrayBuffer());
+    if (dados.length !== TAMANHO) throw 0;
+  } catch { return parar('A internet falhou no meio do caminho.', true); }
+  for (const c of chaves) {
+    let html;
+    try {
+      const k = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(c)), 'AES-GCM', false, ['decrypt']);
+      html = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dados.subarray(0, 12) }, k, dados.subarray(12)));
+    } catch { continue; }
+    try { localStorage.setItem(GUARDA, c); } catch { /* sem armazenamento */ }
+    document.open(); document.write(html); document.close();
+    return;
+  }
+  parar('O link está incompleto ou errado. Abra pelo link completo.');
+})();
+</script>
+</body>
+</html>
